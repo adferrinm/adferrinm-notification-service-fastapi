@@ -1,11 +1,14 @@
-from collections.abc import AsyncGenerator
+import uuid
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI
+import structlog
+from fastapi import FastAPI, Request, Response
 
 from notification_service.api.v1.router import router
 from notification_service.config import Settings
+from notification_service.infrastructure.logging.setup import configure_logging
 from notification_service.infrastructure.provider.http_provider import (
     HttpProviderClient,
 )
@@ -15,10 +18,13 @@ from notification_service.infrastructure.repository.in_memory import (
 )
 from notification_service.workers.lifespan import start_worker_pool, stop_worker_pool
 
+logger = structlog.get_logger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings: Settings = app.state.settings
+    configure_logging(settings.log_level, settings.log_format)
 
     app.state.repository = InMemoryRequestRepository()
     app.state.queue = AsyncIOJobQueue()
@@ -36,10 +42,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         provider=app.state.provider,
     )
 
+    logger.info("startup_complete", worker_concurrency=settings.worker_concurrency)
     yield
 
     await stop_worker_pool(app.state.worker_tasks)
     await app.state.http_client.aclose()
+    logger.info("shutdown_complete")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -52,6 +60,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+
+    @app.middleware("http")
+    async def correlation_id_middleware(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        correlation_id = request.headers.get("X-Correlation-ID", str(uuid.uuid4()))
+        structlog.contextvars.clear_contextvars()
+        structlog.contextvars.bind_contextvars(correlation_id=correlation_id)
+        response: Response = await call_next(request)
+        response.headers["X-Correlation-ID"] = correlation_id
+        return response
 
     app.include_router(router)
 

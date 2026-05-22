@@ -1,5 +1,7 @@
 import asyncio
 
+import structlog
+
 from notification_service.domain.exceptions import ProviderError
 from notification_service.domain.models import Status
 from notification_service.domain.ports import (
@@ -7,6 +9,8 @@ from notification_service.domain.ports import (
     ProviderClient,
     RequestRepository,
 )
+
+logger = structlog.get_logger(__name__)
 
 
 class Worker:
@@ -30,12 +34,17 @@ class Worker:
             request_id, Status.QUEUED, Status.PROCESSING
         )
         if request is None:
+            logger.warning("job_skipped", request_id=request_id)
             return
+
+        logger.info("job_processing", request_id=request_id)
 
         try:
             await self._provider.notify(request)
             await self._repository.update_status(request_id, Status.SENT)
-        except ProviderError:
+            logger.info("job_sent", request_id=request_id)
+        except ProviderError as exc:
             await self._repository.update_status(request_id, Status.FAILED)
+            logger.error("job_failed", request_id=request_id, reason=str(exc))
         except asyncio.CancelledError:
             raise
