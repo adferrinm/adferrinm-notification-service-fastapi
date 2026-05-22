@@ -12,6 +12,13 @@ class RequestRepository(Protocol):
         self, request_id: str, new_status: Status
     ) -> NotificationRequest: ...
 
+    async def try_transition(
+        self,
+        request_id: str,
+        from_status: Status,
+        to_status: Status,
+    ) -> NotificationRequest | None: ...
+
 
 class ProviderClient(Protocol):
     async def notify(self, request: NotificationRequest) -> None: ...

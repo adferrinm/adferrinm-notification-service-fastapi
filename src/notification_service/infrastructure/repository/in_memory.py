@@ -27,3 +27,20 @@ class InMemoryRequestRepository:
             updated = request.model_copy(update={"status": new_status})
             self._store[request_id] = updated
             return updated
+
+    async def try_transition(
+        self,
+        request_id: str,
+        from_status: Status,
+        to_status: Status,
+    ) -> NotificationRequest | None:
+        async with self._locks[request_id]:
+            try:
+                request = await self.get(request_id)
+            except NotFoundError:
+                return None
+            if request.status != from_status:
+                return None
+            updated = request.model_copy(update={"status": to_status})
+            self._store[request_id] = updated
+            return updated
