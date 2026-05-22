@@ -1,8 +1,8 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from notification_service.api.dependencies import get_repository
+from notification_service.api.dependencies import get_queue, get_repository
 from notification_service.api.v1.schemas import (
     CreateRequestBody,
     CreateRequestResponse,
@@ -10,7 +10,7 @@ from notification_service.api.v1.schemas import (
 )
 from notification_service.domain.exceptions import NotFoundError
 from notification_service.domain.models import NotificationRequest, Status
-from notification_service.domain.ports import RequestRepository
+from notification_service.domain.ports import JobQueue, RequestRepository
 
 router = APIRouter(prefix="/v1")
 
@@ -45,3 +45,32 @@ async def get_request_status(
     except NotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
     return StatusResponse(id=request.id, status=request.status)
+
+
+@router.post("/requests/{request_id}/process")
+async def process_request(
+    request_id: str,
+    repository: RequestRepository = Depends(get_repository),
+    queue: JobQueue = Depends(get_queue),
+) -> Response:
+    try:
+        request = await repository.get(request_id)
+    except NotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
+
+    if request.status == Status.SENT:
+        return Response(status_code=status.HTTP_200_OK)
+
+    if request.status == Status.PROCESSING:
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+
+    if request.status == Status.FAILED:
+        transitioned = await repository.try_transition(
+            request_id, Status.FAILED, Status.QUEUED
+        )
+        if transitioned is not None:
+            await queue.enqueue(request_id)
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+
+    await queue.enqueue(request_id)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
