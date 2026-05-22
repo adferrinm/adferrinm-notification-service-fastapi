@@ -1,4 +1,4 @@
-.PHONY: install dev lint format typecheck test
+.PHONY: install dev lint format typecheck test fix check
 
 install:
 	uv sync --extra dev
@@ -17,3 +17,9 @@ typecheck:
 
 test:
 	uv run pytest
+
+fix:
+	uv run ruff check --fix src/ tests/
+	uv run ruff format src/ tests/
+
+check: fix lint format typecheck test
