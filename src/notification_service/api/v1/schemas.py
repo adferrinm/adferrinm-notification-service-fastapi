@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from notification_service.domain.models import NotificationType
+from notification_service.domain.models import NotificationType, Status
 
 
 class CreateRequestBody(BaseModel):
@@ -11,3 +11,8 @@ class CreateRequestBody(BaseModel):
 
 class CreateRequestResponse(BaseModel):
     id: str
+
+
+class StatusResponse(BaseModel):
+    id: str
+    status: Status
