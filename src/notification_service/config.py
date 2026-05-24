@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     app_host: str = "0.0.0.0"
     app_port: int = 5000
 
-    provider_base_url: str = "http://provider:3001"
+    provider_base_url: str = "http://localhost:3001"
     provider_api_key: str = "test-dev-2026"
     provider_timeout_seconds: float = 5.0
 

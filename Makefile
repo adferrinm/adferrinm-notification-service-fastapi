@@ -1,4 +1,4 @@
-.PHONY: install dev lint format typecheck test fix check
+.PHONY: install dev lint format typecheck test fix check infra up down load-test
 
 install:
 	uv sync --extra dev
@@ -23,3 +23,15 @@ fix:
 	uv run ruff format src/ tests/
 
 check: fix lint format typecheck test
+
+infra:
+	docker-compose up -d provider influxdb grafana
+
+up:
+	docker-compose up -d --build app
+
+down:
+	docker-compose down
+
+load-test:
+	docker-compose run --rm load-test
